@@ -1,11 +1,19 @@
-// js/iotData.js - مسؤول عن جلب بيانات IoT Data وعرضها في الصفحة
+// js/iotData.js - عرض التصنيفات ورسم Wind Speed و Temperature لآخر 20 قراءة
+
+let windChartInstance = null;
+let tempChartInstance = null;
+
+function formatShortTime(dateString) {
+  if (!dateString) return "";
+  const parts = String(dateString).split(" ");
+  return parts[1] ? parts[1] : dateString;
+}
 
 async function loadIoTData() {
   const dataSection = document.getElementById("dataSection");
   if (!dataSection) return;
 
-  // إظهار رسالة تحميل مؤقتة
-  dataSection.innerHTML = `<p style="text-align:center; padding:16px;">جاري تحميل بيانات الحساسات...</p>`;
+  dataSection.innerHTML = `<p style="text-align:center; padding:16px;">جاري تحميل البيانات ورسم المخططات...</p>`;
 
   try {
     const response = await fetch("APi_EndPoints/get_data.php");
@@ -16,46 +24,118 @@ async function loadIoTData() {
       return;
     }
 
-    const rows = result.data;
+    const latestFirstRows = result.data || [];
 
-    // إذا لم توجد بيانات بعد في الجدول
-    if (!rows || rows.length === 0) {
-      dataSection.innerHTML = `<p style="text-align:center; padding:16px;">لا توجد بيانات مسجلة في قاعدة البيانات حتى الآن.</p>`;
+    if (latestFirstRows.length === 0) {
+      dataSection.innerHTML = `<p style="text-align:center; padding:16px;">لا توجد بيانات في قاعدة البيانات لعرضها.</p>`;
       return;
     }
 
-    // بناء صفوف الجدول ببساطة
-    let tableRowsHtml = "";
-    rows.forEach((item) => {
-      tableRowsHtml += `
-        <tr>
-          <td style="padding:8px; border:1px solid #ccc;">${item.id}</td>
-          <td style="padding:8px; border:1px solid #ccc;">${item.temperature}</td>
-          <td style="padding:8px; border:1px solid #ccc;">${item.humidity}</td>
-          <td style="padding:8px; border:1px solid #ccc;">${item.created_at}</td>
-        </tr>
-      `;
-    });
+    // أحدث قراءة هي الأولى في الترتيب DESC لتحويلها إلى Category
+    const newestRow = latestFirstRows[0];
+    const categories = mapSensorRowToCategories(newestRow);
 
-    // عرض الجدول داخل قسم IoT Data
+    // عكس الترتيب ليصبح من الأقدم للأحدث على محور الوقت (من اليسار لليمين)
+    const chartRows = [...latestFirstRows].reverse();
+    const labels = chartRows.map((r) => formatShortTime(r.created_at));
+    const windValues = chartRows.map((r) => Number(r.wind_speed ?? 0));
+    const tempValues = chartRows.map((r) => Number(r.temperature ?? 0));
+
+    // بناء هيكل القسم كما في الصورة
     dataSection.innerHTML = `
-      <div style="overflow-x:auto; margin-top:10px;">
-        <table style="width:100%; border-collapse:collapse; text-align:center; font-size:15px;">
-          <thead>
-            <tr style="background-color:#fff2cc;">
-              <th style="padding:10px; border:1px solid #ccc;">ID</th>
-              <th style="padding:10px; border:1px solid #ccc;">Temperature</th>
-              <th style="padding:10px; border:1px solid #ccc;">Humidity</th>
-              <th style="padding:10px; border:1px solid #ccc;">Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRowsHtml}
-          </tbody>
-        </table>
+      <div style="display:flex; flex-wrap:wrap; gap:22px; align-items:flex-start; margin-bottom:28px;">
+        <div style="text-align:center;">
+          <div style="font-weight:700; font-size:15px;">Outlook</div>
+          <div style="font-size:14px; color:#222;">${categories.outlook}</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-weight:700; font-size:15px;">Temperature</div>
+          <div style="font-size:14px; color:#222;">${categories.temperature}</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-weight:700; font-size:15px;">Humidity</div>
+          <div style="font-size:14px; color:#222;">${categories.humidity}</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-weight:700; font-size:15px;">Windy</div>
+          <div style="font-size:14px; color:#222;">${categories.windy}</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-weight:700; font-size:15px;">Play Golf</div>
+          <div id="playGolfValue" style="font-size:14px; color:#222; min-height:18px;">${categories.playGolf}</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:24px;">
+        <div>
+          <h4 style="text-align:center; margin-bottom:10px; font-weight:600;">Wind Speed</h4>
+          <canvas id="windSpeedChart" height="210"></canvas>
+        </div>
+        <div>
+          <h4 style="text-align:center; margin-bottom:10px; font-weight:600;">Temperature</h4>
+          <canvas id="temperatureChart" height="210"></canvas>
+        </div>
       </div>
     `;
+
+    // تدمير الرسوم القديمة قبل إنشاء رسم جديد حتى لا تتراكب عند إعادة فتح التبويب
+    if (windChartInstance) windChartInstance.destroy();
+    if (tempChartInstance) tempChartInstance.destroy();
+
+    const windCtx = document.getElementById("windSpeedChart").getContext("2d");
+    windChartInstance = new Chart(windCtx, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Speed",
+            data: windValues,
+            borderColor: "#1f77b4",
+            borderWidth: 2,
+            pointRadius: 1.5,
+            fill: false,
+            tension: 0.1
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { title: { display: true, text: "Time" } },
+          y: { title: { display: true, text: "Speed" }, beginAtZero: true }
+        }
+      }
+    });
+
+    const tempCtx = document.getElementById("temperatureChart").getContext("2d");
+    tempChartInstance = new Chart(tempCtx, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Celsius (°C)",
+            data: tempValues,
+            borderColor: "#1f77b4",
+            borderWidth: 2,
+            pointRadius: 1.5,
+            fill: false,
+            tension: 0.1
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { title: { display: true, text: "Time" } },
+          y: { title: { display: true, text: "Celsius (°C)" } }
+        }
+      }
+    });
   } catch (error) {
-    dataSection.innerHTML = `<p style="color:#b00020; text-align:center;">حدث خطأ أثناء الاتصال بـ api/get_data.php</p>`;
+    dataSection.innerHTML = `<p style="color:#b00020; text-align:center;">حدث خطأ أثناء تحميل بيانات IoT Data</p>`;
   }
 }
