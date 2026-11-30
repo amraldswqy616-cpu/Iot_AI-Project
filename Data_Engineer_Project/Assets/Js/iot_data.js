@@ -69,11 +69,11 @@ async function loadIoTData() {
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:24px;">
         <div>
           <h4 style="text-align:center; margin-bottom:10px; font-weight:600;">Wind Speed</h4>
-          <canvas id="windSpeedChart" height="210"></canvas>
+          <canvas id="windSpeedChart" height="130"></canvas>
         </div>
         <div>
           <h4 style="text-align:center; margin-bottom:10px; font-weight:600;">Temperature</h4>
-          <canvas id="temperatureChart" height="210"></canvas>
+          <canvas id="temperatureChart" height="130"></canvas>
         </div>
       </div>
     `;
