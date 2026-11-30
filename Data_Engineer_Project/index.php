@@ -46,9 +46,11 @@
     </section>
   </main>
 
-  <script src="Assets/Js/tabs.js"></script>
-  <script src="Assets/Js/iot_data.js"></script>
-  <script src="Assets/Js/main.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="Js/categoryMapper.js"></script>
+<script src="Js/tabs.js"></script>
+<script src="Js/iotData.js"></script>
+<script src="Js/main.js"></script>
 </body>
 </html>
 
