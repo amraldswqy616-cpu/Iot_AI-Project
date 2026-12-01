@@ -1,7 +1,9 @@
-// js/main.js - نقطة البداية لتشغيل منطق الصفحة
+// js/main.js - نقطة البداية لتشغيل التبويبات والتحكم
 
 document.addEventListener("DOMContentLoaded", () => {
   initTabs(() => {
     loadIoTData();
   });
+
+  initControl();
 });
